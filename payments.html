@@ -1,0 +1,151 @@
+<div class="payments-container">
+  <!-- Header -->
+  <div class="header-section" style="background: linear-gradient(90deg, var(--primary), var(--primary-dark)); color: white; padding: 25px 30px; border-radius: 12px; margin-bottom: 30px;">
+    <div style="display: flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 600;">
+      <span>💰</span>
+      <span>Payment Management</span>
+    </div>
+    <p style="margin: 8px 0 0; opacity: 0.9; font-size: 14px;">Track and manage student payments, EMI installments, and payment history</p>
+  </div>
+
+  <!-- Search Section -->
+  <div class="search-section" style="margin-bottom: 30px;">
+    <h3 style="color: var(--primary); margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+      <span style="background: var(--primary); color: white; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center;">🔍</span>
+      Search Enrollment
+    </h3>
+    
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+      <input type="text" 
+             id="searchEnrollmentInput" 
+             placeholder="Search by Enrollment ID, Name, Mobile, or Email..." 
+             style="flex: 1; padding: 12px; border: 2px solid var(--border); border-radius: 8px; font-size: 14px;">
+      <button id="searchEnrollmentBtn" 
+              style="background: var(--primary); color: white; border: none; padding: 0 24px; border-radius: 8px; cursor: pointer; font-weight: 600;">
+        Search
+      </button>
+    </div>
+    
+    <!-- Search Results -->
+    <div id="searchResults" style="display: none; background: var(--bg); border-radius: 8px; padding: 15px; margin-top: 20px;">
+      <h4 style="margin-bottom: 15px; color: var(--muted);">Select Enrollment</h4>
+      <div id="resultsList"></div>
+    </div>
+  </div>
+
+  <!-- Payment Management Section (Hidden Initially) -->
+  <div id="paymentManagementContainer" style="display: none;">
+    <!-- Enrollment Summary Card -->
+    <div class="enrollment-summary" style="background: white; border-radius: 12px; padding: 20px; margin-bottom: 30px; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+      <h3 style="color: var(--primary); margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+        <span>📋</span> Enrollment Summary
+      </h3>
+      <div class="summary-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+        <div><strong>Enrollment ID:</strong> <span id="summaryEnrollmentId">-</span></div>
+        <div><strong>Student Name:</strong> <span id="summaryStudentName">-</span></div>
+        <div><strong>Program:</strong> <span id="summaryProgram">-</span></div>
+        <div><strong>Total Fee:</strong> <span id="summaryTotalFee">₹0</span></div>
+        <div><strong>Paid Amount:</strong> <span id="summaryPaidAmount">₹0</span></div>
+        <div><strong>Balance:</strong> <span id="summaryBalance">₹0</span></div>
+        <div><strong>EMI:</strong> <span id="summaryEMI">No</span></div>
+        <div><strong>Status:</strong> <span id="summaryStatus" style="font-weight: bold;">-</span></div>
+      </div>
+    </div>
+
+    <!-- Payment Schedule Table -->
+    <div class="payment-schedule" style="background: white; border-radius: 12px; padding: 20px; margin-bottom: 30px; border: 1px solid var(--border); overflow-x: auto;">
+      <h3 style="color: var(--primary); margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+        <span>📅</span> Payment Schedule
+      </h3>
+      <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+          <tr style="background: var(--primary); color: white;">
+            <th style="padding: 12px; text-align: left;">#</th>
+            <th style="padding: 12px; text-align: left;">Due Date</th>
+            <th style="padding: 12px; text-align: left;">Due Amount</th>
+            <th style="padding: 12px; text-align: left;">Paid Amount</th>
+            <th style="padding: 12px; text-align: left;">Status</th>
+            <th style="padding: 12px; text-align: left;">Action</th>
+          </tr>
+        </thead>
+        <tbody id="paymentScheduleBody">
+          <tr><td colspan="6" style="text-align: center; padding: 40px;">No payment schedule available</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Record Payment Form -->
+    <div class="record-payment" style="background: white; border-radius: 12px; padding: 20px; border: 1px solid var(--border);">
+      <h3 style="color: var(--primary); margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+        <span>💳</span> Record Payment
+      </h3>
+      <div class="form-grid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px;">
+        <div>
+          <label class="form-label">Select Installment</label>
+          <select id="selectInstallment" class="form-select" style="width: 100%;">
+            <option value="">Select an installment to pay</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Due Amount (₹)</label>
+          <input type="number" id="dueAmount" class="form-input" readonly style="background: #f8f9fa;">
+        </div>
+        <div>
+          <label class="form-label required">Payment Amount (₹)</label>
+          <input type="number" id="paymentAmount" class="form-input" min="0" step="any" required>
+        </div>
+        <div>
+          <label class="form-label required">Payment Mode</label>
+          <select id="paymentMode" class="form-select" required>
+            <option value="">Select Mode</option>
+            <option value="UPI">UPI</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+            <option value="Credit Card">Credit Card</option>
+            <option value="Debit Card">Debit Card</option>
+            <option value="Cash">Cash</option>
+            <option value="Cheque">Cheque</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Transaction ID / UTR</label>
+          <input type="text" id="transactionId" class="form-input" placeholder="Enter transaction reference">
+        </div>
+        <div>
+          <label class="form-label">Remarks (Optional)</label>
+          <input type="text" id="paymentRemarks" class="form-input" placeholder="Any notes">
+        </div>
+        <div class="form-full-width">
+          <label class="form-label">Payment Receipt</label>
+          <input type="file" id="paymentReceipt" class="form-input" accept="image/*,.pdf">
+          <small style="color: var(--muted);">Upload receipt or screenshot (optional)</small>
+        </div>
+      </div>
+      <div class="form-buttons" style="margin-top: 20px;">
+        <button id="recordPaymentBtn" class="form-button primary">Record Payment</button>
+        <button id="clearPaymentFormBtn" class="form-button secondary">Clear Form</button>
+      </div>
+    </div>
+
+    <!-- Payment History -->
+    <div class="payment-history" style="background: white; border-radius: 12px; padding: 20px; margin-top: 30px; border: 1px solid var(--border); overflow-x: auto;">
+      <h3 style="color: var(--primary); margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">
+        <span>📜</span> Payment History
+      </h3>
+      <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+          <tr style="background: #f8f9fa;">
+            <th style="padding: 10px; text-align: left;">Date</th>
+            <th style="padding: 10px; text-align: left;">Installment</th>
+            <th style="padding: 10px; text-align: left;">Amount</th>
+            <th style="padding: 10px; text-align: left;">Mode</th>
+            <th style="padding: 10px; text-align: left;">Transaction ID</th>
+            <th style="padding: 10px; text-align: left;">Status</th>
+          </tr>
+        </thead>
+        <tbody id="paymentHistoryBody">
+          <tr><td colspan="6" style="text-align: center; padding: 40px;">No payment records</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

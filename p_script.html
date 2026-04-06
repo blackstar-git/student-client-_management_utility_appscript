@@ -1,0 +1,594 @@
+<script>
+// ===== PAYMENT MANAGEMENT FUNCTIONS =====
+let currentEnrollment = null;
+let currentPaymentSchedule = [];
+let isPaymentProcessing = false; // Global lock to prevent duplicate submissions
+let searchDebounceTimer = null;  // Debounce timer for search
+
+function initializePayments() {
+  console.log('Initializing payment module...');
+  
+  const searchBtn = document.getElementById('searchEnrollmentBtn');
+  const searchInput = document.getElementById('searchEnrollmentInput');
+  
+  if (searchBtn) {
+    searchBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      searchEnrollment();
+    });
+  }
+  
+  if (searchInput) {
+    searchInput.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        searchEnrollment();
+      }
+    });
+  }
+  
+  const recordBtn = document.getElementById('recordPaymentBtn');
+  if (recordBtn) {
+    recordBtn.addEventListener('click', recordPayment);
+  }
+  
+  const clearBtn = document.getElementById('clearPaymentFormBtn');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', clearPaymentForm);
+  }
+  
+  const installmentSelect = document.getElementById('selectInstallment');
+  if (installmentSelect) {
+    installmentSelect.addEventListener('change', function() {
+      updateDueAmount();
+    });
+  }
+  
+  console.log('Payment module initialized');
+}
+
+function searchEnrollment() {
+  // Debounce: cancel previous timer and wait 300ms before actually searching
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(runSearch, 300);
+}
+
+function runSearch() {
+  const searchInput = document.getElementById('searchEnrollmentInput');
+  const query = searchInput ? searchInput.value.trim() : '';
+  
+  if (!query) {
+    showAlert('Please enter a search term', 'error');
+    return;
+  }
+  
+  const resultsDiv = document.getElementById('resultsList');
+  const searchResults = document.getElementById('searchResults');
+  if (!resultsDiv || !searchResults) return;
+  
+  resultsDiv.innerHTML = '<div style="text-align: center; padding: 20px;"><div class="spinner"></div><p>Searching...</p></div>';
+  searchResults.style.display = 'block';
+  
+  google.script.run
+    .withSuccessHandler(function(results) {
+      if (!resultsDiv) return;
+      resultsDiv.innerHTML = '';
+      
+      if (!results || results.length === 0) {
+        resultsDiv.innerHTML = `
+          <div style="text-align: center; padding: 20px; color: var(--muted);">
+            No enrollments found for "${query}"
+          </div>
+        `;
+        return;
+      }
+      
+      let html = '<div style="display: grid; gap: 10px;">';
+      results.forEach(function(enrollment) {
+        const statusBadge = enrollment.Balance_Fee <= 0 ? 'PAID' : 
+                           (enrollment.Initial_Amount_Paid > 0 ? 'PARTIAL' : 'PENDING');
+        const badgeColor = statusBadge === 'PAID' ? '#10b981' : 
+                          (statusBadge === 'PARTIAL' ? '#f59e0b' : '#ef4444');
+        
+        html += `
+          <div onclick="selectEnrollment('${enrollment.Enrollment_ID}')" 
+               style="border: 1px solid var(--border); border-radius: 8px; padding: 15px; cursor: pointer; transition: all 0.2s;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-weight: bold; color: var(--primary);">${enrollment.Full_Name || 'N/A'}</div>
+                <div style="font-size: 12px; color: var(--muted); margin-top: 5px;">
+                  ${enrollment.Enrollment_ID || 'N/A'} • ${enrollment.Mobile || 'N/A'} • ${enrollment.Email || 'N/A'}
+                </div>
+                <div style="font-size: 12px; margin-top: 5px;">
+                  ${enrollment.Program_Selected || 'N/A'} • ₹${formatNumber(enrollment.Final_Fee || 0)} 
+                  (Paid: ₹${formatNumber(enrollment.Initial_Amount_Paid || 0)})
+                </div>
+              </div>
+              <div>
+                <span style="background: ${badgeColor}; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px;">
+                  ${statusBadge}
+                </span>
+              </div>
+            </div>
+          </div>
+        `;
+      });
+      html += '</div>';
+      
+      resultsDiv.innerHTML = html;
+      
+      // Add hover effects
+      document.querySelectorAll('#resultsList > div > div').forEach(card => {
+        card.addEventListener('mouseenter', function() {
+          this.style.borderColor = 'var(--primary)';
+          this.style.backgroundColor = '#fff0f0';
+        });
+        card.addEventListener('mouseleave', function() {
+          this.style.borderColor = 'var(--border)';
+          this.style.backgroundColor = '';
+        });
+      });
+    })
+    .withFailureHandler(function(error) {
+      if (!resultsDiv) return;
+      resultsDiv.innerHTML = `<div style="color: #ef4444; padding: 15px;">Server error. Please try again.</div>`;
+      console.error('Search error:', error);
+    })
+    .searchEnrollmentsForPayment(query);
+}
+
+function selectEnrollment(enrollmentId) {
+  showAlert('Loading enrollment details...', 'success');
+  
+  google.script.run
+    .withSuccessHandler(function(enrollment) {
+      if (!enrollment) {
+        showAlert('Enrollment not found!', 'error');
+        return;
+      }
+      
+      currentEnrollment = enrollment;
+      isPaymentProcessing = false; // Reset lock on new enrollment load
+      
+      loadPaymentSchedule(enrollmentId);
+      updateEnrollmentSummary(enrollment);
+      
+      const container = document.getElementById('paymentManagementContainer');
+      if (container) container.style.display = 'block';
+      
+      const searchResults = document.getElementById('searchResults');
+      if (searchResults) searchResults.style.display = 'none';
+      
+      const searchInput = document.getElementById('searchEnrollmentInput');
+      if (searchInput) searchInput.value = '';
+      
+      showAlert('Enrollment loaded. Manage payments below.', 'success');
+    })
+    .withFailureHandler(function(error) {
+      showAlert('Error loading enrollment. Please try again.', 'error');
+      console.error('selectEnrollment error:', error);
+    })
+    .getEnrollmentById(enrollmentId);
+}
+
+function loadPaymentSchedule(enrollmentId) {
+  console.log('=== LOAD PAYMENT SCHEDULE CALLED ===');
+  console.log('Enrollment ID:', enrollmentId);
+  
+  const scheduleBody = document.getElementById('paymentScheduleBody');
+  if (scheduleBody) {
+    scheduleBody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;"><div class="spinner"></div>Loading payment schedule...</td></tr>';
+  }
+  
+  google.script.run
+    .withSuccessHandler(function(schedule) {
+      const safeSchedule = Array.isArray(schedule) ? schedule : [];
+      
+      if (safeSchedule.length === 0) {
+        if (scheduleBody) {
+          scheduleBody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">No EMI schedule generated for this enrollment.</td></tr>';
+        }
+        const select = document.getElementById('selectInstallment');
+        if (select) select.innerHTML = '<option value="">No installments available</option>';
+        const historyBody = document.getElementById('paymentHistoryBody');
+        if (historyBody) historyBody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">No payment records found</td></tr>';
+        return;
+      }
+      
+      currentPaymentSchedule = safeSchedule;
+      updatePaymentScheduleTable(safeSchedule);
+      updateInstallmentSelect(safeSchedule);
+      updatePaymentHistory(safeSchedule);
+      
+      console.log('Payment schedule loaded with', safeSchedule.length, 'installments');
+    })
+    .withFailureHandler(function(error) {
+      console.error('Error loading payment schedule:', error);
+      if (scheduleBody) {
+        scheduleBody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #ef4444;">Error loading payment schedule. Please try again.</td></tr>';
+      }
+    })
+    .getPaymentSchedule(enrollmentId);
+}
+
+function updateEnrollmentSummary(enrollment) {
+  const totalFee = enrollment.Final_Fee || 0;
+  const paid = enrollment.Initial_Amount_Paid || 0;
+  const balance = enrollment.Balance_Fee || 0;
+  const status = balance <= 0 ? 'PAID' : (paid > 0 ? 'PARTIAL' : 'PENDING');
+  const statusColor = status === 'PAID' ? '#10b981' : (status === 'PARTIAL' ? '#f59e0b' : '#ef4444');
+  
+  const el = function(id) { return document.getElementById(id); };
+  if (el('summaryEnrollmentId')) el('summaryEnrollmentId').textContent = enrollment.Enrollment_ID || '-';
+  if (el('summaryStudentName')) el('summaryStudentName').textContent = enrollment.Full_Name || '-';
+  if (el('summaryProgram')) el('summaryProgram').textContent = enrollment.Program_Selected || '-';
+  if (el('summaryTotalFee')) el('summaryTotalFee').innerHTML = '\u20B9' + formatNumber(totalFee);
+  if (el('summaryPaidAmount')) el('summaryPaidAmount').innerHTML = '\u20B9' + formatNumber(paid);
+  if (el('summaryBalance')) el('summaryBalance').innerHTML = '\u20B9' + formatNumber(balance);
+  if (el('summaryEMI')) el('summaryEMI').textContent = enrollment.EMI_Required === 'Yes' ? 'Yes (' + enrollment.EMI_Months + ' months)' : 'No';
+  if (el('summaryStatus')) el('summaryStatus').innerHTML = '<span style="color: ' + statusColor + '; font-weight: bold;">' + status + '</span>';
+}
+
+function updatePaymentScheduleTable(schedule) {
+  const tbody = document.getElementById('paymentScheduleBody');
+  if (!tbody) return;
+  
+  const safeSchedule = schedule || [];
+  
+  if (safeSchedule.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">No EMI schedule generated for this enrollment.</td></tr>';
+    return;
+  }
+  
+  let html = '';
+  safeSchedule.forEach(function(payment, index) {
+    const dueDate = formatDateValue(payment.Due_Date);
+    const dueAmountVal = parseFloat(payment.Due_Amount) || 0;
+    const paidAmountVal = parseFloat(payment.Paid_Amount) || 0;
+    const status = payment.Payment_Status || 'Pending';
+    let statusColor;
+    
+    switch(status) {
+      case 'Paid':      statusColor = '#10b981'; break;
+      case 'Paid More': statusColor = '#8b5cf6'; break;
+      case 'Partial':   statusColor = '#f59e0b'; break;
+      default:          statusColor = '#ef4444';
+    }
+    
+    const remainingDue = Math.max(0, dueAmountVal - paidAmountVal);
+    const showPayButton = status !== 'Paid' && status !== 'Paid More' && dueAmountVal > 0;
+    
+    html += '<tr style="border-bottom: 1px solid var(--border);">' +
+      '<td style="padding: 12px;">' + (index + 1) + '</td>' +
+      '<td style="padding: 12px;">' + dueDate + '</td>' +
+      '<td style="padding: 12px;">\u20B9' + formatNumber(dueAmountVal) + '</td>' +
+      '<td style="padding: 12px;">\u20B9' + formatNumber(paidAmountVal) + '</td>' +
+      '<td style="padding: 12px;">' +
+        '<span style="background: ' + statusColor + '; color: white; padding: 4px 8px; border-radius: 20px; font-size: 12px;">' + status + '</span>' +
+        (remainingDue > 0 && status !== 'Paid' && status !== 'Paid More' ? '<br><small style="color: var(--muted);">Remaining: \u20B9' + formatNumber(remainingDue) + '</small>' : '') +
+      '</td>' +
+      '<td style="padding: 12px;">' +
+        (showPayButton
+          ? '<button onclick="openPaymentForm(\'' + payment.Payment_ID + '\', ' + remainingDue + ', ' + (index + 1) + ')" style="background: var(--primary); color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px;">Pay \u20B9' + formatNumber(remainingDue) + '</button>'
+          : '-') +
+      '</td>' +
+      '</tr>';
+  });
+  
+  tbody.innerHTML = html;
+}
+
+function updateInstallmentSelect(schedule) {
+  const select = document.getElementById('selectInstallment');
+  if (!select) return;
+  
+  const safeSchedule = schedule || [];
+  
+  if (safeSchedule.length === 0) {
+    select.innerHTML = '<option value="">No installments available</option>';
+    return;
+  }
+  
+  let html = '<option value="">Select an installment to pay</option>';
+  safeSchedule.forEach(function(payment, index) {
+    const status = payment.Payment_Status || 'Pending';
+    const dueAmountVal = parseFloat(payment.Due_Amount) || 0;
+    const paidAmountVal = parseFloat(payment.Paid_Amount) || 0;
+    const remainingDue = Math.max(0, dueAmountVal - paidAmountVal);
+    
+    if (status !== 'Paid' && status !== 'Paid More' && dueAmountVal > 0) {
+      const dueDate = payment.Due_Date ? ' - Due: ' + formatDateValue(payment.Due_Date) : '';
+      // Store installment number in data-installment attribute — no fragile text regex needed
+      html += '<option value="' + payment.Payment_ID + '" data-amount="' + remainingDue + '" data-installment="' + (index + 1) + '">' +
+        'Installment ' + (index + 1) + dueDate + ' - \u20B9' + formatNumber(remainingDue) + ' (' + status + ')' +
+        '</option>';
+    }
+  });
+  
+  select.innerHTML = html;
+}
+
+function updateDueAmount() {
+  const select = document.getElementById('selectInstallment');
+  if (!select) return;
+  
+  const selectedOption = select.options[select.selectedIndex];
+  const dueAmount = selectedOption ? parseFloat(selectedOption.getAttribute('data-amount') || 0) : 0;
+  const currentBalance = currentEnrollment ? (parseFloat(currentEnrollment.Balance_Fee) || 0) : dueAmount;
+  
+  const dueAmountEl = document.getElementById('dueAmount');
+  const paymentAmountEl = document.getElementById('paymentAmount');
+  if (dueAmountEl) dueAmountEl.value = dueAmount;
+  if (paymentAmountEl) {
+    paymentAmountEl.value = dueAmount;
+    // Cap max at current outstanding balance — user can never enter more than what's owed
+    paymentAmountEl.max = currentBalance;
+  }
+}
+
+function updatePaymentHistory(schedule) {
+  const tbody = document.getElementById('paymentHistoryBody');
+  if (!tbody) return;
+  
+  const safeSchedule = schedule || [];
+  
+  // Only show installments where a real payment was recorded (Payment_Date is set).
+  // Overflow-redistributed installments do not have a Payment_Date — they're excluded.
+  const paidPayments = safeSchedule.filter(function(p) {
+    const hasDate = p.Payment_Date && String(p.Payment_Date).trim() !== '';
+    const hasPaid = parseFloat(p.Paid_Amount) > 0;
+    return hasDate && hasPaid;
+  });
+  
+  if (paidPayments.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">No payment records found</td></tr>';
+    return;
+  }
+  
+  let html = '';
+  paidPayments.forEach(function(payment) {
+    const paymentDate = formatDateValue(payment.Payment_Date);
+    const status = payment.Payment_Status || 'Paid';
+    const statusColor = status === 'Paid More' ? '#8b5cf6' : (status === 'Partial' ? '#f59e0b' : '#10b981');
+    
+    html += '<tr style="border-bottom: 1px solid var(--border);">' +
+      '<td style="padding: 10px;">' + paymentDate + '</td>' +
+      '<td style="padding: 10px;">Installment ' + (payment.Installment_Number || '-') + '</td>' +
+      '<td style="padding: 10px;">\u20B9' + formatNumber(payment.Paid_Amount || 0) + '</td>' +
+      '<td style="padding: 10px;">' + (payment.Payment_Mode || '-') + '</td>' +
+      '<td style="padding: 10px;">' + (payment.Transaction_ID || '-') + '</td>' +
+      '<td style="padding: 10px;"><span style="background: ' + statusColor + '; color: white; padding: 4px 8px; border-radius: 20px; font-size: 12px;">' + status + '</span></td>' +
+      '</tr>';
+  });
+  
+  tbody.innerHTML = html;
+}
+
+function openPaymentForm(paymentId, remainingDue, installmentNum) {
+  console.log('Opening payment form for:', paymentId, 'Remaining due:', remainingDue, 'Installment:', installmentNum);
+  
+  const recordPaymentSection = document.querySelector('.record-payment');
+  if (recordPaymentSection) {
+    recordPaymentSection.scrollIntoView({ behavior: 'smooth' });
+  }
+  
+  const select = document.getElementById('selectInstallment');
+  if (select) {
+    for (let i = 0; i < select.options.length; i++) {
+      if (select.options[i].value === paymentId) {
+        select.selectedIndex = i;
+        break;
+      }
+    }
+  }
+  
+  updateDueAmount();
+  const paymentAmountField = document.getElementById('paymentAmount');
+  if (paymentAmountField) {
+    paymentAmountField.value = remainingDue;
+  }
+}
+
+function uploadPaymentReceipt(file, enrollmentId, installmentNumber, studentName, mobile) {
+  return new Promise(function(resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const fileData = {
+        name: file.name,
+        mimeType: file.type,
+        data: e.target.result.split(',')[1]
+      };
+      google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(reject)
+        .uploadPaymentReceipt(fileData, enrollmentId, installmentNumber, studentName, mobile);
+    };
+    reader.onerror = function() { reject(new Error('File read failed')); };
+    reader.readAsDataURL(file);
+  });
+}
+
+function recordPayment() {
+  // Prevent double submission — lock immediately
+  if (isPaymentProcessing) {
+    showAlert('Payment is already being processed, please wait...', 'error');
+    return;
+  }
+  
+  const select = document.getElementById('selectInstallment');
+  const paymentAmountEl = document.getElementById('paymentAmount');
+  const paymentModeEl = document.getElementById('paymentMode');
+  const transactionIdEl = document.getElementById('transactionId');
+  const remarksEl = document.getElementById('paymentRemarks');
+  const dueAmountEl = document.getElementById('dueAmount');
+  
+  const paymentId = select ? select.value : '';
+  const paymentAmount = parseFloat(paymentAmountEl ? paymentAmountEl.value : 0) || 0;
+  const paymentMode = paymentModeEl ? paymentModeEl.value : '';
+  const transactionId = transactionIdEl ? transactionIdEl.value : '';
+  const remarks = remarksEl ? remarksEl.value : '';
+  const dueAmount = parseFloat(dueAmountEl ? dueAmountEl.value : 0) || 0;
+  
+  if (!paymentId) {
+    showAlert('Please select an installment', 'error');
+    return;
+  }
+  if (!paymentAmount || paymentAmount <= 0) {
+    showAlert('Please enter a valid payment amount', 'error');
+    return;
+  }
+  if (!paymentMode) {
+    showAlert('Please select payment mode', 'error');
+    return;
+  }
+  
+  // Hard cap: payment cannot exceed the current outstanding balance
+  const currentBalance = currentEnrollment ? (parseFloat(currentEnrollment.Balance_Fee) || 0) : 0;
+  if (paymentAmount > currentBalance) {
+    showAlert('Payment amount (\u20B9' + formatNumber(paymentAmount) + ') cannot exceed the outstanding balance (\u20B9' + formatNumber(currentBalance) + ').', 'error');
+    return;
+  }
+  
+  // Warn if paying more than the selected installment's due amount
+  if (paymentAmount > dueAmount) {
+    const confirmed = confirm(
+      'You are paying \u20B9' + formatNumber(paymentAmount) + ', which is MORE than this installment\'s due amount of \u20B9' + formatNumber(dueAmount) + '.\n\n' +
+      'The extra \u20B9' + formatNumber(paymentAmount - dueAmount) + ' will reduce the number of future installments.\n\n' +
+      'Do you want to continue?'
+    );
+    if (!confirmed) return;
+  }
+  
+  // Get installment number from data-installment attribute — reliable, no regex needed
+  const selectedOption = select ? select.options[select.selectedIndex] : null;
+  const installmentNumber = selectedOption ? (selectedOption.getAttribute('data-installment') || '1') : '1';
+  
+  // Lock button immediately, before any async work
+  isPaymentProcessing = true;
+  setRecordBtnState(true, 'Processing...');
+  
+  const paymentData = {
+    paymentId: paymentId,
+    enrollmentId: currentEnrollment ? currentEnrollment.Enrollment_ID : '',
+    paidAmount: paymentAmount,
+    // paymentStatus intentionally omitted — backend is single source of truth for status
+    paymentMode: paymentMode,
+    transactionId: transactionId,
+    remarks: remarks
+  };
+  
+  const fileInput = document.getElementById('paymentReceipt');
+  if (fileInput && fileInput.files.length > 0) {
+    var file = fileInput.files[0];
+    var studentName = currentEnrollment ? currentEnrollment.Full_Name : '';
+    var mobile = currentEnrollment ? currentEnrollment.Mobile : '';
+    
+    setRecordBtnState(true, 'Uploading receipt...');
+    
+    uploadPaymentReceipt(file, paymentData.enrollmentId, installmentNumber, studentName, mobile)
+      .then(function(screenshotUrl) {
+        paymentData.screenshotUrl = screenshotUrl;
+        setRecordBtnState(true, 'Saving payment...');
+        submitPayment(paymentData);
+      })
+      .catch(function(error) {
+        console.error('Upload error:', error);
+        showAlert('Receipt upload failed, but payment will still be recorded.', 'error');
+        setRecordBtnState(true, 'Saving payment...');
+        submitPayment(paymentData);
+      });
+  } else {
+    submitPayment(paymentData);
+  }
+}
+
+function setRecordBtnState(disabled, text) {
+  const recordBtn = document.getElementById('recordPaymentBtn');
+  if (!recordBtn) return;
+  recordBtn.disabled = disabled;
+  recordBtn.textContent = text || 'Record Payment';
+}
+
+function submitPayment(paymentData) {
+  google.script.run
+    .withSuccessHandler(function(response) {
+      isPaymentProcessing = false;
+      setRecordBtnState(false, 'Record Payment');
+      
+      if (response && response.success) {
+        showAlert('Payment recorded successfully! Payment ID: ' + response.paymentId, 'success');
+        
+        if (currentEnrollment && currentEnrollment.Enrollment_ID) {
+          google.script.run
+            .withSuccessHandler(function(updatedEnrollment) {
+              if (updatedEnrollment) {
+                currentEnrollment = updatedEnrollment;
+                updateEnrollmentSummary(updatedEnrollment);
+              }
+              if (currentEnrollment && currentEnrollment.Enrollment_ID) {
+                loadPaymentSchedule(currentEnrollment.Enrollment_ID);
+              }
+            })
+            .withFailureHandler(function(err) {
+              console.error('Error refreshing enrollment:', err);
+              if (currentEnrollment && currentEnrollment.Enrollment_ID) {
+                loadPaymentSchedule(currentEnrollment.Enrollment_ID);
+              }
+            })
+            .getEnrollmentById(currentEnrollment.Enrollment_ID);
+        }
+        
+        clearPaymentForm();
+      } else {
+        showAlert('Payment failed: ' + (response ? response.message : 'Unknown error'), 'error');
+      }
+    })
+    .withFailureHandler(function(error) {
+      isPaymentProcessing = false;
+      setRecordBtnState(false, 'Record Payment');
+      showAlert('Server error while recording payment. Please try again.', 'error');
+      console.error('submitPayment error:', error);
+    })
+    .recordPayment(paymentData);
+}
+
+function clearPaymentForm() {
+  var selectInstallment = document.getElementById('selectInstallment');
+  if (selectInstallment) selectInstallment.selectedIndex = 0;
+  
+  var dueAmount = document.getElementById('dueAmount');
+  if (dueAmount) dueAmount.value = '';
+  
+  var paymentAmount = document.getElementById('paymentAmount');
+  if (paymentAmount) paymentAmount.value = '';
+  
+  var paymentMode = document.getElementById('paymentMode');
+  if (paymentMode) paymentMode.selectedIndex = 0;
+  
+  var transactionId = document.getElementById('transactionId');
+  if (transactionId) transactionId.value = '';
+  
+  var paymentRemarks = document.getElementById('paymentRemarks');
+  if (paymentRemarks) paymentRemarks.value = '';
+  
+  var paymentReceipt = document.getElementById('paymentReceipt');
+  if (paymentReceipt) paymentReceipt.value = '';
+}
+
+// ===== UTILITY HELPERS =====
+
+function formatDateValue(val) {
+  if (!val) return '-';
+  if (typeof val === 'string' && val.trim() !== '') return val;
+  if (val instanceof Date && !isNaN(val)) {
+    return val.getDate() + '/' + (val.getMonth() + 1) + '/' + val.getFullYear();
+  }
+  var s = String(val);
+  return s || '-';
+}
+
+function formatNumber(num) {
+  if (!num && num !== 0) return '0';
+  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+</script>

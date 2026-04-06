@@ -1,0 +1,534 @@
+<script>
+// ===== REGISTRATION FUNCTIONS =====
+function initializeRegistrationForm() {
+  console.log('Initializing registration form...');
+  
+  function simpleClearForm() {
+    const form = document.getElementById('regForm');
+    if (!form) return;
+    
+    form.reset();
+    
+    // Hide conditional fields
+    ['otherStatusBox', 'otherCityBox', 'otherStreamBox', 'customProgramBox', 
+     'institutionFields', 'schoolCollegeFields', 'workingProfFields', 'otherSourceBox'].forEach(id => {
+      const field = document.getElementById(id);
+      if (field) field.style.display = 'none';
+    });
+    
+    document.querySelectorAll('.error-message').forEach(error => error.style.display = 'none');
+    document.querySelectorAll('input, select, textarea').forEach(input => {
+      input.style.borderColor = 'var(--border)';
+    });
+    
+    const internalSection = document.getElementById('internalSection');
+    const passwordSection = document.getElementById('passwordSection');
+    if (internalSection) internalSection.style.display = 'none';
+    if (passwordSection) passwordSection.style.display = 'block';
+    
+    // Reset fee fields
+    document.getElementById('finalFee').value = '';
+    document.getElementById('balanceFee').value = '';
+    document.getElementById('emiMonths').value = '';
+    document.getElementById('emiPerMonth').value = '';
+    
+    console.log('Form cleared');
+  }
+  
+  function calculateFees() {
+    const program = document.getElementById('program').value;
+    const totalFee = parseFloat(document.getElementById('totalFee').value) || 0;
+    const discountType = document.getElementById('discountType').value;
+    const discountValue = parseFloat(document.getElementById('discountValue').value) || 0;
+    const initialPayment = parseFloat(document.getElementById('initialPayment').value) || 0;
+    const emiYes = document.getElementById('emiYes');
+    const emiNo = document.getElementById('emiNo');
+    
+    // Calculate final fee
+    let finalFee = totalFee;
+    if (discountType === 'Rs') {
+      finalFee = totalFee - discountValue;
+    } else if (discountType === '%') {
+      finalFee = totalFee - (totalFee * discountValue / 100);
+    }
+    finalFee = Math.max(0, finalFee);
+    document.getElementById('finalFee').value = finalFee.toFixed(2);
+    
+    // Calculate balance
+    const balanceFee = Math.max(0, finalFee - initialPayment);
+    document.getElementById('balanceFee').value = balanceFee.toFixed(2);
+    
+    // Calculate auto EMI months based on EMI selection
+    let autoMonths = 0;
+    if (emiYes && emiYes.checked && balanceFee > 0) {
+      if (program.includes('Diploma')) {
+        autoMonths = 13;
+      } else if (program.includes('PG')) {
+        autoMonths = 8;
+      } else if (program.includes('Certification')) {
+        autoMonths = 2;
+      }
+    }
+    
+    const emiMonthsField = document.getElementById('emiMonths');
+    const currentManualValue = emiMonthsField.value;
+    
+    // If EMI is set to "No", force months to 0
+    if (emiNo && emiNo.checked) {
+      emiMonthsField.value = 0;
+    } 
+    // Only set auto value if field is empty or zero and EMI is Yes
+    else if (emiYes && emiYes.checked && (!currentManualValue || currentManualValue === '0' || currentManualValue === '')) {
+      emiMonthsField.value = autoMonths;
+    }
+    
+    // Calculate EMI per month based on current EMI months
+    const emiMonths = parseFloat(emiMonthsField.value) || 0;
+    if (emiMonths > 0 && balanceFee > 0) {
+      const emiPerMonth = Math.ceil(balanceFee / emiMonths);
+      document.getElementById('emiPerMonth').value = emiPerMonth.toFixed(2);
+    } else {
+      document.getElementById('emiPerMonth').value = '0';
+    }
+  }
+
+  // Manual EMI calculation (when user manually changes EMI months)
+  function manualEMICalculation() {
+    const balanceFee = parseFloat(document.getElementById('balanceFee').value) || 0;
+    const emiMonths = parseFloat(document.getElementById('emiMonths').value) || 0;
+    
+    if (emiMonths > 0 && balanceFee > 0) {
+      const emiPerMonth = Math.ceil(balanceFee / emiMonths);
+      document.getElementById('emiPerMonth').value = emiPerMonth.toFixed(2);
+    } else {
+      document.getElementById('emiPerMonth').value = '0';
+    }
+  }
+  
+  const form = document.getElementById('regForm');
+  if (form) {
+    console.log('Form found, setting up submission...');
+    
+    const statusSelect = document.getElementById('status');
+    const citySelect = document.getElementById('city');
+    const programSelect = document.getElementById('program');
+    const streamSelect = document.getElementById('stream');
+    const mobileInput = document.getElementById('mobile');
+    const altMobileInput = document.getElementById('altMobile');
+    
+    // Current Status conditional fields
+    if (statusSelect) {
+      statusSelect.addEventListener('change', function() {
+        const otherStatusBox = document.getElementById('otherStatusBox');
+        const institutionFields = document.getElementById('institutionFields');
+        const schoolCollegeFields = document.getElementById('schoolCollegeFields');
+        const workingProfFields = document.getElementById('workingProfFields');
+        
+        // Handle Other status
+        if (otherStatusBox) {
+          otherStatusBox.style.display = this.value === 'Other' ? 'block' : 'none';
+        }
+        
+        // Handle institution fields based on status
+        if (['10th', '12th', 'FY / SY / TY', 'Final Year', 'Graduate'].includes(this.value)) {
+          institutionFields.style.display = 'block';
+          schoolCollegeFields.style.display = 'block';
+          workingProfFields.style.display = 'none';
+          
+          // Make school/college fields required
+          document.getElementById('institutionName').required = true;
+          document.getElementById('companyName').required = false;
+          document.getElementById('workExpYears').required = false;
+          document.getElementById('workExpMonths').required = false;
+          document.getElementById('previousDept').required = false;
+          document.getElementById('currentCTC').required = false;
+          
+        } else if (this.value === 'Working Professional') {
+          institutionFields.style.display = 'block';
+          schoolCollegeFields.style.display = 'none';
+          workingProfFields.style.display = 'block';
+          
+          // Make working professional fields required
+          document.getElementById('institutionName').required = false;
+          document.getElementById('companyName').required = true;
+          document.getElementById('workExpYears').required = true;
+          document.getElementById('workExpMonths').required = true;
+          document.getElementById('previousDept').required = true;
+          document.getElementById('currentCTC').required = true;
+          
+        } else {
+          institutionFields.style.display = 'none';
+          schoolCollegeFields.style.display = 'none';
+          workingProfFields.style.display = 'none';
+          
+          // Remove required attributes
+          document.getElementById('institutionName').required = false;
+          document.getElementById('companyName').required = false;
+          document.getElementById('workExpYears').required = false;
+          document.getElementById('workExpMonths').required = false;
+          document.getElementById('previousDept').required = false;
+          document.getElementById('currentCTC').required = false;
+        }
+      });
+    }
+    
+    // City conditional field
+    if (citySelect) {
+      citySelect.addEventListener('change', function() {
+        const otherCityBox = document.getElementById('otherCityBox');
+        if (otherCityBox) otherCityBox.style.display = this.value === 'Other' ? 'block' : 'none';
+      });
+    }
+
+    // Stream conditional field
+    if (streamSelect) {
+      streamSelect.addEventListener('change', function() {
+        const otherStreamBox = document.getElementById('otherStreamBox');
+        if (otherStreamBox) {
+          otherStreamBox.style.display = this.value === 'Other' ? 'block' : 'none';
+        }
+      });
+    }
+    
+    // Source conditional field - handle all radio buttons
+    const allSourceRadios = document.querySelectorAll('input[name="source"]');
+    if (allSourceRadios.length > 0) {
+      allSourceRadios.forEach(radio => {
+        radio.addEventListener('change', function() {
+          const otherSourceBox = document.getElementById('otherSourceBox');
+          if (otherSourceBox) {
+            // Only show if the selected radio is "Other"
+            otherSourceBox.style.display = (this.value === 'Other' && this.checked) ? 'block' : 'none';
+          }
+        });
+      });
+    }
+    
+    // Program conditional field
+    if (programSelect) {
+      programSelect.addEventListener('change', function() {
+        const customProgramBox = document.getElementById('customProgramBox');
+        if (customProgramBox) customProgramBox.style.display = this.value === 'Custom' ? 'block' : 'none';
+        calculateFees(); // Recalculate fees when program changes (affects EMI)
+      });
+    }
+    
+    // Phone validation
+    if (mobileInput) {
+      mobileInput.addEventListener('input', function() {
+        this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
+      });
+    }
+    
+    if (altMobileInput) {
+      altMobileInput.addEventListener('input', function() {
+        this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
+      });
+    }
+    
+    // Work experience months validation
+    const workExpMonths = document.getElementById('workExpMonths');
+    if (workExpMonths) {
+      workExpMonths.addEventListener('input', function() {
+        let value = parseInt(this.value) || 0;
+        if (value > 11) this.value = 11;
+        if (value < 0) this.value = 0;
+      });
+    }
+    
+    // Fee calculation listeners
+    document.getElementById('totalFee').addEventListener('input', calculateFees);
+    document.getElementById('discountType').addEventListener('change', calculateFees);
+    document.getElementById('discountValue').addEventListener('input', calculateFees);
+    document.getElementById('initialPayment').addEventListener('input', calculateFees);
+    document.getElementById('emiYes').addEventListener('change', calculateFees);
+    document.getElementById('emiNo').addEventListener('change', calculateFees);
+    
+    // Add manual EMI months calculation listener
+    const emiMonthsInput = document.getElementById('emiMonths');
+    if (emiMonthsInput) {
+      emiMonthsInput.addEventListener('input', manualEMICalculation);
+    }
+    
+    // Clear form button
+    const clearBtn = document.querySelector('button[onclick*="clearForm"]');
+    if (clearBtn) {
+      clearBtn.onclick = null;
+      clearBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        if (confirm('Are you sure you want to clear the form?')) {
+          simpleClearForm();
+          showAlert('Form cleared!', 'success');
+        }
+      });
+    }
+    
+    // Form submission
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      console.log('Form submission started');
+      
+      const submitBtn = this.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitting...';
+      }
+      
+      let isValid = true;
+      
+      // Phone validation
+      if (mobileInput && !/^[0-9]{10}$/.test(mobileInput.value)) {
+        showAlert('Please enter a valid 10-digit mobile number', 'error');
+        isValid = false;
+      }
+      
+      if (altMobileInput && altMobileInput.value && !/^[0-9]{10}$/.test(altMobileInput.value)) {
+        showAlert('Please enter a valid 10-digit alternate mobile number', 'error');
+        isValid = false;
+      }
+      
+      // Source validation
+      const source = document.querySelector('input[name="source"]:checked');
+      if (!source) {
+        showAlert('Please select how you heard about us', 'error');
+        isValid = false;
+      }
+      
+      // Status-specific validation
+      const status = document.getElementById('status').value;
+      if (['10th', '12th', 'FY / SY / TY', 'Final Year', 'Graduate'].includes(status)) {
+        const institutionName = document.getElementById('institutionName').value;
+        if (!institutionName) {
+          showAlert('Please enter school/college name', 'error');
+          isValid = false;
+        }
+      } else if (status === 'Working Professional') {
+        const companyName = document.getElementById('companyName').value;
+        const workExpYears = document.getElementById('workExpYears').value;
+        const workExpMonths = document.getElementById('workExpMonths').value;
+        const previousDept = document.getElementById('previousDept').value;
+        const currentCTC = document.getElementById('currentCTC').value;
+        
+        if (!companyName) {
+          showAlert('Please enter company name', 'error');
+          isValid = false;
+        }
+        if (!workExpYears && !workExpMonths) {
+          showAlert('Please enter work experience', 'error');
+          isValid = false;
+        }
+        if (!previousDept) {
+          showAlert('Please enter previous department', 'error');
+          isValid = false;
+        }
+        if (!currentCTC) {
+          showAlert('Please enter current CTC', 'error');
+          isValid = false;
+        }
+      }
+      
+      // Stream validation (for Other option)
+      const stream = document.getElementById('stream').value;
+      if (stream === 'Other') {
+        const otherStream = document.getElementById('otherStream').value;
+        if (!otherStream) {
+          showAlert('Please specify your stream', 'error');
+          isValid = false;
+        }
+      }
+      
+      // Career Goal validation
+      const careerGoal = document.getElementById('careerGoal').value;
+      if (!careerGoal) {
+        showAlert('Please enter your career goal', 'error');
+        isValid = false;
+      }
+      
+      if (!isValid) {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Submit Registration';
+        }
+        return;
+      }
+      
+      // Collect form data
+      const formData = {};
+      const formElements = new FormData(this);
+      
+      for (let [key, value] of formElements.entries()) {
+        formData[key] = value;
+      }
+      
+      // Handle "Other" source - combine with custom text if provided
+      const sourceValue = source ? source.value : '';
+      if (sourceValue === 'Other') {
+        const otherSource = document.getElementById('otherSource').value;
+        if (otherSource && otherSource.trim()) {
+          formData.source = `Other: ${otherSource.trim()}`;
+        } else {
+          formData.source = 'Other';
+        }
+      } else {
+        formData.source = sourceValue;
+      }
+      
+      console.log('Submitting data:', formData);
+      
+      // Submit to Google Script
+      google.script.run
+        .withSuccessHandler(function(response) {
+          console.log('Submission response:', response);
+          
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Submit Registration';
+          }
+          
+          if (response && response.success) {
+            showAlert('✅ Registration successful! ID: ' + response.registrationId, 'success');
+            simpleClearForm();
+            
+            setTimeout(function() {
+              if (confirm('Registration submitted! Would you like to proceed to enrollment?')) {
+                loadView('enrollment');
+              }
+            }, 1000);
+          } else {
+            showAlert('❌ Submission failed: ' + (response?.message || 'Unknown error'), 'error');
+          }
+        })
+        .withFailureHandler(function(error) {
+          console.error('Submission error:', error);
+          
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Submit Registration';
+          }
+          
+          showAlert('❌ Error: ' + error.message, 'error');
+        })
+        .submitForm(formData);
+    });
+    
+    console.log('Form initialized successfully');
+  } else {
+    console.error('Form element not found!');
+  }
+}
+
+// ===== PASSWORD VERIFICATION (Server-side) =====
+window.unlockInternal = function() {
+  const password = document.getElementById('internalPassword').value;
+  
+  // Show loading state
+  const unlockBtn = document.querySelector('button[onclick*="unlockInternal"]');
+  const originalText = unlockBtn.textContent;
+  unlockBtn.disabled = true;
+  unlockBtn.textContent = 'Verifying...';
+  
+  // Call server to verify password
+  google.script.run
+    .withSuccessHandler(function(isValid) {
+      unlockBtn.disabled = false;
+      unlockBtn.textContent = originalText;
+      
+      if (isValid) {
+        document.getElementById('internalSection').style.display = 'block';
+        document.getElementById('passwordSection').style.display = 'none';
+        showAlert('Internal section unlocked!', 'success');
+      } else {
+        showAlert('Incorrect password!', 'error');
+      }
+    })
+    .withFailureHandler(function(error) {
+      unlockBtn.disabled = false;
+      unlockBtn.textContent = originalText;
+      showAlert('Error verifying password: ' + error.message, 'error');
+    })
+    .verifyInternalPassword(password);
+};
+
+// ===== CLEAR FORM =====
+window.clearForm = function() {
+  if (confirm('Are you sure you want to clear the form?')) {
+    const form = document.getElementById('regForm');
+    if (form) {
+      form.reset();
+      
+      // Hide conditional fields
+      ['otherStatusBox', 'otherCityBox', 'otherStreamBox', 'customProgramBox', 
+       'institutionFields', 'schoolCollegeFields', 'workingProfFields', 'otherSourceBox'].forEach(id => {
+        const field = document.getElementById(id);
+        if (field) field.style.display = 'none';
+      });
+      
+      // Reset fee fields
+      document.getElementById('finalFee').value = '';
+      document.getElementById('balanceFee').value = '';
+      document.getElementById('emiMonths').value = '';
+      document.getElementById('emiPerMonth').value = '';
+      
+      showAlert('Form cleared!', 'success');
+    }
+  }
+};
+
+// ===== FEE CALCULATION (Global) =====
+window.calculateFees = function() {
+  const program = document.getElementById('program').value;
+  const totalFee = parseFloat(document.getElementById('totalFee').value) || 0;
+  const discountType = document.getElementById('discountType').value;
+  const discountValue = parseFloat(document.getElementById('discountValue').value) || 0;
+  const initialPayment = parseFloat(document.getElementById('initialPayment').value) || 0;
+  const emiYes = document.getElementById('emiYes');
+  const emiNo = document.getElementById('emiNo');
+  
+  // Calculate final fee
+  let finalFee = totalFee;
+  if (discountType === 'Rs') {
+    finalFee = totalFee - discountValue;
+  } else if (discountType === '%') {
+    finalFee = totalFee - (totalFee * discountValue / 100);
+  }
+  finalFee = Math.max(0, finalFee);
+  document.getElementById('finalFee').value = finalFee.toFixed(2);
+  
+  // Calculate balance
+  const balanceFee = Math.max(0, finalFee - initialPayment);
+  document.getElementById('balanceFee').value = balanceFee.toFixed(2);
+  
+  // Calculate auto EMI months based on EMI selection
+  let autoMonths = 0;
+  if (emiYes && emiYes.checked && balanceFee > 0) {
+    if (program.includes('Diploma')) {
+      autoMonths = 13;
+    } else if (program.includes('PG')) {
+      autoMonths = 8;
+    } else if (program.includes('Certification')) {
+      autoMonths = 2;
+    }
+  }
+  
+  const emiMonthsField = document.getElementById('emiMonths');
+  const currentManualValue = emiMonthsField.value;
+  
+  // If EMI is set to "No", force months to 0
+  if (emiNo && emiNo.checked) {
+    emiMonthsField.value = 0;
+  } 
+  // Only set auto value if field is empty or zero and EMI is Yes
+  else if (emiYes && emiYes.checked && (!currentManualValue || currentManualValue === '0' || currentManualValue === '')) {
+    emiMonthsField.value = autoMonths;
+  }
+  
+  // Calculate EMI per month
+  const emiMonths = parseFloat(emiMonthsField.value) || 0;
+  if (emiMonths > 0 && balanceFee > 0) {
+    const emiPerMonth = Math.ceil(balanceFee / emiMonths);
+    document.getElementById('emiPerMonth').value = emiPerMonth.toFixed(2);
+  } else {
+    document.getElementById('emiPerMonth').value = '0';
+  }
+};
+</script>

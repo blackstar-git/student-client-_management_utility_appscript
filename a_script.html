@@ -1,0 +1,127 @@
+<script>
+// ===== ADMIN FUNCTIONS =====
+function loadAdminStats() {
+  google.script.run
+    .withSuccessHandler(function(stats) {
+      console.log('Dashboard stats received:', stats);
+      
+      document.getElementById('total-reg').textContent = stats.total || 0;
+      document.getElementById('today-reg').textContent = stats.today || 0;
+      
+      const monthTotal = Object.values(stats.byCity || {}).reduce((a, b) => a + b, 0);
+      document.getElementById('month-reg').textContent = monthTotal;
+      
+      renderBreakdown(stats.byCity, 'by-city');
+      renderBreakdown(stats.byProgram, 'by-program');
+      renderBreakdown(stats.byStatus, 'by-status');
+    })
+    .withFailureHandler(function(error) {
+      console.error('Error loading stats:', error);
+      showAlert('Error loading statistics: ' + error.message, 'error');
+    })
+    .getDashboardStats();
+}
+
+function renderBreakdown(items, containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  
+  if (!items || Object.keys(items).length === 0) {
+    container.innerHTML = '<div class="no-data">No data available</div>';
+    return;
+  }
+  
+  let html = '';
+  Object.entries(items)
+    .sort((a, b) => b[1] - a[1])
+    .forEach(([key, value]) => {
+      html += `
+        <div class="breakdown-item">
+          <span>${key}</span>
+          <span class="count">${value}</span>
+        </div>
+      `;
+    });
+  
+  container.innerHTML = html;
+}
+
+function testConnection() {
+  google.script.run.withSuccessHandler(function(result) {
+    showAlert(result.message, result.success ? 'success' : 'error');
+  }).testConnection();
+}
+
+function initializeSheet() {
+  if (confirm('This will create/initialize the Google Sheet. Continue?')) {
+    google.script.run.withSuccessHandler(function(result) {
+      showAlert(result.message, result.success ? 'success' : 'error');
+    }).initialize();
+  }
+}
+
+// ===== REFRESH FUNCTION =====
+function refreshAdminStats() {
+  console.log('Refreshing admin stats...');
+  
+  // Show a loading indicator on the button
+  const refreshBtn = document.querySelector('.refresh-btn');
+  const originalIcon = refreshBtn.innerHTML;
+  refreshBtn.innerHTML = '↻';
+  refreshBtn.style.animation = 'spin 1s linear infinite';
+  
+  // Add a quick spin animation if not already defined
+  if (!document.querySelector('#refresh-spin')) {
+    const style = document.createElement('style');
+    style.id = 'refresh-spin';
+    style.textContent = `
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  
+  // Reload the stats
+  google.script.run
+    .withSuccessHandler(function(stats) {
+      console.log('Stats refreshed:', stats);
+      
+      // Update the stats
+      document.getElementById('total-reg').textContent = stats.total || 0;
+      document.getElementById('today-reg').textContent = stats.today || 0;
+      
+      const monthTotal = Object.values(stats.byCity || {}).reduce((a, b) => a + b, 0);
+      document.getElementById('month-reg').textContent = monthTotal;
+      
+      renderBreakdown(stats.byCity, 'by-city');
+      renderBreakdown(stats.byProgram, 'by-program');
+      renderBreakdown(stats.byStatus, 'by-status');
+      
+      // Restore button
+      setTimeout(() => {
+        refreshBtn.innerHTML = originalIcon;
+        refreshBtn.style.animation = '';
+        
+        // Show success feedback
+        refreshBtn.style.background = '#10b981';
+        setTimeout(() => {
+          refreshBtn.style.background = 'var(--primary)';
+        }, 500);
+      }, 500);
+      
+      showAlert('Stats refreshed successfully!', 'success');
+    })
+    .withFailureHandler(function(error) {
+      console.error('Error refreshing stats:', error);
+      
+      // Restore button
+      refreshBtn.innerHTML = originalIcon;
+      refreshBtn.style.animation = '';
+      
+      showAlert('Error refreshing stats: ' + error.message, 'error');
+    })
+    .getDashboardStats();
+}
+</script>

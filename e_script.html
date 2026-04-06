@@ -1,0 +1,674 @@
+<script>
+// ===== ENROLLMENT FUNCTIONS =====
+function initializeEnrollment() {
+  console.log('Initializing enrollment module...');
+  
+  const searchBtn = document.getElementById('searchBtn');
+  const searchInput = document.getElementById('searchInput');
+  
+  console.log('Search button found:', !!searchBtn);
+  console.log('Search input found:', !!searchInput);
+  
+  currentSearchPage = 1;
+  currentSearchQuery = '';
+  
+  if (searchBtn) {
+    const newBtn = searchBtn.cloneNode(true);
+    searchBtn.parentNode.replaceChild(newBtn, searchBtn);
+    
+    newBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      console.log('Search button clicked');
+      searchStudent(1);
+    });
+  }
+  
+  if (searchInput) {
+    const newSearchInput = searchInput.cloneNode(true);
+    searchInput.parentNode.replaceChild(newSearchInput, searchInput);
+    
+    newSearchInput.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        console.log('Enter pressed');
+        searchStudent(1);
+      }
+    });
+  }
+  
+  const enrollmentForm = document.getElementById('enrollmentForm');
+  if (enrollmentForm) {
+    enrollmentForm.addEventListener('submit', handleEnrollmentSubmit);
+  }
+  
+  const clearBtn = document.getElementById('clearEnrollBtn');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', clearEnrollmentForm);
+  }
+  
+  const backBtn = document.getElementById('backToSearchBtn');
+  if (backBtn) {
+    backBtn.addEventListener('click', backToSearch);
+  }
+  
+  setupEnrollmentCalculations();
+  setDefaultDates();
+  
+  console.log('Enrollment module initialized');
+}
+
+function setupEnrollmentCalculations() {
+  const totalFee = document.getElementById('totalFee');
+  const discountType = document.getElementById('discountType');
+  const discountValue = document.getElementById('discountValue');
+  const initialPaid = document.getElementById('initialPaid');
+  const emiYes = document.getElementById('emiYes');
+  const emiNo = document.getElementById('emiNo');
+  const programSelect = document.getElementById('programSelected');
+  const emiMonths = document.getElementById('emiMonths');
+  
+  if (totalFee) totalFee.addEventListener('input', calculateEnrollmentFees);
+  if (discountType) discountType.addEventListener('change', calculateEnrollmentFees);
+  if (discountValue) discountValue.addEventListener('input', calculateEnrollmentFees);
+  if (initialPaid) initialPaid.addEventListener('input', calculateEnrollmentFees);
+  if (emiYes) emiYes.addEventListener('change', calculateEnrollmentFees);
+  if (emiNo) emiNo.addEventListener('change', calculateEnrollmentFees);
+  if (emiMonths) emiMonths.addEventListener('input', manualEMICalculationEnrollment);
+  if (programSelect) programSelect.addEventListener('change', function() {
+    setDefaultFees(this.value);
+    calculateEnrollmentFees();
+  });
+}
+
+function setDefaultDates() {
+  const currentYear = new Date().getFullYear();
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 
+                 'July', 'August', 'September', 'October', 'November', 'December'];
+  const currentMonth = months[new Date().getMonth()];
+  
+  const yearSelect = document.getElementById('batchYear');
+  const monthSelect = document.getElementById('batchMonth');
+  
+  if (yearSelect) {
+    for (let i = 0; i < yearSelect.options.length; i++) {
+      if (yearSelect.options[i].value == currentYear.toString()) {
+        yearSelect.selectedIndex = i;
+        break;
+      }
+    }
+  }
+  
+  if (monthSelect) {
+    for (let i = 0; i < monthSelect.options.length; i++) {
+      if (monthSelect.options[i].value == currentMonth) {
+        monthSelect.selectedIndex = i;
+        break;
+      }
+    }
+  }
+}
+
+function searchStudent(page = 1) {
+  console.log('=== SEARCH FUNCTION CALLED ===', page);
+  
+  const searchInput = document.getElementById('searchInput');
+  if (!searchInput) {
+    console.error('Search input not found');
+    showAlert('Search input not found', 'error');
+    return;
+  }
+  
+  let query = searchInput.value.trim();
+  console.log('Search query:', query);
+  
+  if (!query) {
+    showAlert('Please enter search term', 'error');
+    return;
+  }
+  
+  currentSearchQuery = query;
+  currentSearchPage = page;
+  
+  const resultsDiv = document.getElementById('resultsList');
+  const searchResults = document.getElementById('searchResults');
+  
+  if (!resultsDiv || !searchResults) {
+    console.error('Results containers not found');
+    showAlert('Page elements not loaded', 'error');
+    return;
+  }
+  
+  resultsDiv.innerHTML = '<div style="text-align: center; padding: 20px;"><div class="spinner"></div><p>Searching...</p></div>';
+  searchResults.style.display = 'block';
+  
+  google.script.run
+    .withSuccessHandler(function(response) {
+      console.log('Search response received:', response);
+      
+      resultsDiv.innerHTML = '';
+      
+      if (!response || !response.data || response.data.length === 0) {
+        resultsDiv.innerHTML = `
+          <div style="text-align: center; padding: 20px; color: var(--muted);">
+            No results found for "${query}"
+          </div>
+        `;
+        return;
+      }
+      
+      let html = '<div style="display: grid; gap: 10px;">';
+      
+      response.data.forEach(function(registration) {
+        const regId = registration.Registration_ID || 'N/A';
+        const name = registration.Full_Name || 'N/A';
+        const mobile = registration.Mobile || 'N/A';
+        const email = registration.Email || 'N/A';
+        const program = registration.Program_Interested || 'N/A';
+        
+        html += `
+          <div onclick="selectRegistration('${regId}', this)" 
+               class="result-card">
+            <div style="font-weight: bold; color: var(--primary);">${name}</div>
+            <div style="font-size: 12px; color: var(--muted); margin-top: 5px;">
+              ${regId} • ${mobile} • ${email}
+            </div>
+            <div style="font-size: 12px; margin-top: 5px;">${program}</div>
+          </div>
+        `;
+      });
+      
+      html += '</div>';
+      
+      if (response.totalPages > 1) {
+        html += `
+          <div class="pagination">
+            <button onclick="searchStudent(${currentSearchPage - 1})" 
+                    ${currentSearchPage <= 1 ? 'disabled' : ''}>
+              ← Previous
+            </button>
+            <span>Page ${currentSearchPage} of ${response.totalPages}</span>
+            <button onclick="searchStudent(${currentSearchPage + 1})" 
+                    ${currentSearchPage >= response.totalPages ? 'disabled' : ''}>
+              Next →
+            </button>
+          </div>
+        `;
+      }
+      
+      html += `
+        <div class="result-count">
+          Showing ${response.data.length} of ${response.total} results
+        </div>
+      `;
+      
+      resultsDiv.innerHTML = html;
+      console.log('Displayed', response.data.length, 'results');
+    })
+    .withFailureHandler(function(error) {
+      console.error('Search error:', error);
+      resultsDiv.innerHTML = `
+        <div style="color: #ef4444; text-align: center; padding: 20px;">
+          Error: ${error.message || error}
+        </div>
+      `;
+    })
+    .searchRegistrations(query, page);
+}
+
+function selectRegistration(registrationId, element) {
+  // Remove highlight from any previously selected card
+  document.querySelectorAll('.result-card.selected').forEach(card => {
+    card.classList.remove('selected');
+  });
+  
+  // Add highlight to clicked card
+  if (element) {
+    element.classList.add('selected');
+  }
+  
+  showAlert('Checking for existing enrollment...', 'success');
+  
+  // First check if enrollment already exists
+  google.script.run
+    .withSuccessHandler(function(existingEnrollment) {
+      if (existingEnrollment) {
+        // Load existing enrollment for editing
+        loadExistingEnrollment(existingEnrollment);
+      } else {
+        // Load registration for new enrollment
+        loadRegistrationForEnrollment(registrationId);
+      }
+    })
+    .withFailureHandler(function(error) {
+      showAlert('Error checking enrollment: ' + error, 'error');
+    })
+    .checkExistingEnrollment(registrationId);
+}
+
+function loadExistingEnrollment(existingEnrollment) {
+  console.log('Loading existing enrollment for editing');
+  
+  // Get the actual enrollment ID from the existing enrollment
+  const actualEnrollmentId = existingEnrollment.Enrollment_ID || 'ERROR';
+  
+  // Update display
+  document.getElementById('enrollmentIdDisplay').textContent = actualEnrollmentId;
+  document.getElementById('registrationIdDisplay').textContent = existingEnrollment.Registration_ID;
+  document.getElementById('registrationId').value = existingEnrollment.Registration_ID;
+  document.getElementById('enrollFullName').value = existingEnrollment.Full_Name || '';
+  document.getElementById('enrollMobile').value = existingEnrollment.Mobile || '';
+  document.getElementById('enrollEmail').value = existingEnrollment.Email || '';
+  document.getElementById('enrollCity').value = existingEnrollment.City || '';
+  
+  // Prefill program
+  const programSelected = document.getElementById('programSelected');
+  if (programSelected) {
+    programSelected.value = existingEnrollment.Program_Selected || '';
+  }
+  
+  // Prefill fee details
+  if (existingEnrollment.Total_Course_Fee) document.getElementById('totalFee').value = existingEnrollment.Total_Course_Fee;
+  
+  if (existingEnrollment.Discount_Type) {
+    document.getElementById('discountType').value = existingEnrollment.Discount_Type;
+  } else {
+    document.getElementById('discountType').value = 'Rs';
+  }
+  
+  if (existingEnrollment.Discount_Value) {
+    document.getElementById('discountValue').value = existingEnrollment.Discount_Value;
+  } else if (existingEnrollment.Discount) {
+    document.getElementById('discountValue').value = existingEnrollment.Discount;
+  }
+  
+  if (existingEnrollment.Final_Fee) document.getElementById('finalFee').value = existingEnrollment.Final_Fee;
+  if (existingEnrollment.Initial_Amount_Paid) document.getElementById('initialPaid').value = existingEnrollment.Initial_Amount_Paid;
+  if (existingEnrollment.Balance_Fee) document.getElementById('balanceFee').value = existingEnrollment.Balance_Fee;
+  
+  // Handle EMI
+  if (existingEnrollment.EMI_Required) {
+    if (existingEnrollment.EMI_Required === 'Yes') {
+      document.getElementById('emiYes').checked = true;
+    } else {
+      document.getElementById('emiNo').checked = true;
+    }
+  }
+  if (existingEnrollment.EMI_Months) document.getElementById('emiMonths').value = existingEnrollment.EMI_Months;
+  if (existingEnrollment.EMI_Per_Month) document.getElementById('emiPerMonth').value = existingEnrollment.EMI_Per_Month;
+  if (existingEnrollment.Full_Fee_Status) document.getElementById('fullFeeStatus').value = existingEnrollment.Full_Fee_Status;
+  
+  // Batch details
+  if (existingEnrollment.Batch_Start_Month) document.getElementById('batchMonth').value = existingEnrollment.Batch_Start_Month;
+  if (existingEnrollment.Batch_Start_Year) document.getElementById('batchYear').value = existingEnrollment.Batch_Start_Year;
+  
+  // Payment details
+  if (existingEnrollment.Payment_Mode) document.getElementById('paymentMode').value = existingEnrollment.Payment_Mode;
+  if (existingEnrollment.Transaction_ID) document.getElementById('transactionId').value = existingEnrollment.Transaction_ID;
+  if (existingEnrollment.Counselor_Notes) document.getElementById('counselorNotes').value = existingEnrollment.Counselor_Notes;
+  
+  // Trigger calculation to ensure everything is consistent
+  setTimeout(function() {
+    calculateEnrollmentFees();
+  }, 100);
+  
+  // Show form, hide search
+  document.getElementById('searchResults').style.display = 'none';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('enrollmentFormContainer').style.display = 'block';
+  
+  // Scroll to form
+  document.getElementById('enrollmentFormContainer').scrollIntoView({ behavior: 'smooth' });
+  
+  showAlert('Existing enrollment loaded. Make changes and submit to update.', 'success');
+}
+
+function loadRegistrationForEnrollment(registrationId) {
+  console.log('Loading registration for new enrollment');
+  
+  google.script.run
+    .withSuccessHandler(function(registration) {
+      if (!registration) {
+        showAlert('Registration not found!', 'error');
+        return;
+      }
+      
+      // Display "NEW" for enrollment ID when creating new enrollment
+      document.getElementById('enrollmentIdDisplay').textContent = 'NEW';
+      document.getElementById('registrationIdDisplay').textContent = registrationId;
+      document.getElementById('registrationId').value = registrationId;
+      document.getElementById('enrollFullName').value = registration.Full_Name || '';
+      document.getElementById('enrollMobile').value = registration.Mobile || '';
+      document.getElementById('enrollEmail').value = registration.Email || '';
+      document.getElementById('enrollCity').value = registration.City || '';
+      
+      const programSelected = document.getElementById('programSelected');
+      if (programSelected) {
+        programSelected.value = registration.Program_Interested || '';
+      }
+      
+      // Prefill fee details from registration
+      if (registration.Total_Course_Fee) document.getElementById('totalFee').value = registration.Total_Course_Fee;
+      if (registration.Discount_Type) document.getElementById('discountType').value = registration.Discount_Type;
+      if (registration.Discount_Value) document.getElementById('discountValue').value = registration.Discount_Value;
+      if (registration.Final_Fee) document.getElementById('finalFee').value = registration.Final_Fee;
+      if (registration.Initial_Payment) document.getElementById('initialPaid').value = registration.Initial_Payment;
+      if (registration.EMI_Required) {
+        if (registration.EMI_Required === 'Yes') {
+          document.getElementById('emiYes').checked = true;
+        } else {
+          document.getElementById('emiNo').checked = true;
+        }
+      }
+      if (registration.EMI_Months) document.getElementById('emiMonths').value = registration.EMI_Months;
+      if (registration.EMI_Per_Month) document.getElementById('emiPerMonth').value = registration.EMI_Per_Month;
+      if (registration.Balance_Fee) document.getElementById('balanceFee').value = registration.Balance_Fee;
+      
+      // Trigger calculation to ensure everything is consistent
+      setTimeout(function() {
+        calculateEnrollmentFees();
+      }, 100);
+      
+      // Show form, hide search
+      document.getElementById('searchResults').style.display = 'none';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('enrollmentFormContainer').style.display = 'block';
+      
+      document.getElementById('enrollmentFormContainer').scrollIntoView({ behavior: 'smooth' });
+      
+      showAlert('Registration loaded. Please complete enrollment details.', 'success');
+    })
+    .withFailureHandler(function(error) {
+      showAlert('Error loading registration: ' + error, 'error');
+    })
+    .getRegistrationById(registrationId);
+}
+
+function setDefaultFees(program) {
+  const totalFeeInput = document.getElementById('totalFee');
+  if (!totalFeeInput) return;
+  
+  if (program && program.includes('Diploma')) totalFeeInput.value = '75000';
+  else if (program && program.includes('PG')) totalFeeInput.value = '55000';
+  else if (program && program.includes('Certification')) totalFeeInput.value = '35000';
+  else totalFeeInput.value = '45000';
+  
+  calculateEnrollmentFees();
+}
+
+function calculateEnrollmentFees() {
+  const program = document.getElementById('programSelected')?.value || '';
+  const totalFee = parseFloat(document.getElementById('totalFee')?.value) || 0;
+  const discountType = document.getElementById('discountType')?.value || 'Rs';
+  const discountValue = parseFloat(document.getElementById('discountValue')?.value) || 0;
+  const initialPaid = parseFloat(document.getElementById('initialPaid')?.value) || 0;
+  const emiYes = document.getElementById('emiYes');
+  const emiNo = document.getElementById('emiNo');
+  
+  let finalFee = totalFee;
+  if (discountType === 'Rs') finalFee = totalFee - discountValue;
+  else if (discountType === '%') finalFee = totalFee - (totalFee * discountValue / 100);
+  finalFee = Math.max(0, finalFee);
+  document.getElementById('finalFee').value = finalFee.toFixed(2);
+  
+  const balanceFee = Math.max(0, finalFee - initialPaid);
+  document.getElementById('balanceFee').value = balanceFee.toFixed(2);
+  
+  let autoMonths = 0;
+  if (emiYes && emiYes.checked && balanceFee > 0) {
+    if (program.includes('Diploma')) autoMonths = 13;
+    else if (program.includes('PG')) autoMonths = 8;
+    else if (program.includes('Certification')) autoMonths = 2;
+  }
+  
+  const emiMonthsField = document.getElementById('emiMonths');
+  const currentManualValue = emiMonthsField.value;
+  
+  if (emiNo && emiNo.checked) {
+    emiMonthsField.value = 0;
+  } else if (emiYes && emiYes.checked && (!currentManualValue || currentManualValue === '0' || currentManualValue === '')) {
+    emiMonthsField.value = autoMonths;
+  }
+  
+  const emiMonths = parseFloat(emiMonthsField.value) || 0;
+  if (emiMonths > 0 && balanceFee > 0) {
+    const emiPerMonth = Math.ceil(balanceFee / emiMonths);
+    document.getElementById('emiPerMonth').value = emiPerMonth.toFixed(2);
+  } else {
+    document.getElementById('emiPerMonth').value = '0';
+  }
+  
+  const fullFeeStatus = balanceFee <= 0 ? 'PAID' : 'PENDING';
+  document.getElementById('fullFeeStatus').value = fullFeeStatus;
+}
+
+function manualEMICalculationEnrollment() {
+  const balanceFee = parseFloat(document.getElementById('balanceFee').value) || 0;
+  const emiMonths = parseFloat(document.getElementById('emiMonths').value) || 0;
+  
+  if (emiMonths > 0 && balanceFee > 0) {
+    const emiPerMonth = Math.ceil(balanceFee / emiMonths);
+    document.getElementById('emiPerMonth').value = emiPerMonth.toFixed(2);
+    
+    const finalFee = parseFloat(document.getElementById('finalFee').value) || 0;
+    const initialPaid = parseFloat(document.getElementById('initialPaid').value) || 0;
+    const balanceFeeUpdated = Math.max(0, finalFee - initialPaid);
+    const fullFeeStatus = balanceFeeUpdated <= 0 ? 'PAID' : 'PENDING';
+    document.getElementById('fullFeeStatus').value = fullFeeStatus;
+  } else {
+    document.getElementById('emiPerMonth').value = '0';
+  }
+}
+
+function clearEnrollmentForm() {
+  if (confirm('Are you sure you want to clear the enrollment form?')) {
+    const form = document.getElementById('enrollmentForm');
+    if (form) form.reset();
+    
+    document.getElementById('finalFee').value = '';
+    document.getElementById('balanceFee').value = '';
+    document.getElementById('emiMonths').value = '';
+    document.getElementById('emiPerMonth').value = '';
+    document.getElementById('fullFeeStatus').value = '';
+    
+    // Reset enrollment ID display to dash
+    document.getElementById('enrollmentIdDisplay').textContent = '-';
+    document.getElementById('registrationIdDisplay').textContent = '-';
+    
+    showAlert('Form cleared!', 'success');
+  }
+}
+
+function backToSearch() {
+  document.getElementById('enrollmentFormContainer').style.display = 'none';
+  document.getElementById('searchResults').style.display = 'none';
+  document.getElementById('resultsList').innerHTML = '';
+  currentSearchPage = 1;
+  currentSearchQuery = '';
+}
+
+function handleEnrollmentSubmit(e) {
+  e.preventDefault();
+  
+  const requiredFields = ['enrollFullName', 'enrollMobile', 'enrollEmail', 'enrollCity', 'programSelected', 'totalFee', 'initialPaid', 'batchMonth', 'batchYear', 'paymentMode'];
+  let isValid = true;
+  
+  requiredFields.forEach(fieldId => {
+    const field = document.getElementById(fieldId);
+    if (field && !field.value.trim()) {
+      field.style.borderColor = '#ef4444';
+      isValid = false;
+    } else if (field) {
+      field.style.borderColor = 'var(--border)';
+    }
+  });
+  
+  if (!isValid) {
+    showAlert('Please fill all required fields!', 'error');
+    return;
+  }
+  
+  const mobile = document.getElementById('enrollMobile').value;
+  if (!/^[0-9]{10}$/.test(mobile)) {
+    showAlert('Please enter a valid 10-digit mobile number', 'error');
+    return;
+  }
+  
+  // Get EMI values properly
+  const emiYesRadio = document.getElementById('emiYes');
+  const emiNoRadio = document.getElementById('emiNo');
+  let emiRequiredValue = 'No';
+  if (emiYesRadio && emiYesRadio.checked) {
+    emiRequiredValue = 'Yes';
+  } else if (emiNoRadio && emiNoRadio.checked) {
+    emiRequiredValue = 'No';
+  }
+  
+  // Parse numeric values properly
+  const totalFeeValue = parseFloat(document.getElementById('totalFee').value) || 0;
+  const discountValueNum = parseFloat(document.getElementById('discountValue').value) || 0;
+  const initialPaidValue = parseFloat(document.getElementById('initialPaid').value) || 0;
+  const finalFeeValue = parseFloat(document.getElementById('finalFee').value) || 0;
+  const balanceFeeValue = parseFloat(document.getElementById('balanceFee').value) || 0;
+  let emiMonthsValue = parseInt(document.getElementById('emiMonths').value) || 0;
+  let emiPerMonthValue = parseFloat(document.getElementById('emiPerMonth').value) || 0;
+  
+  // Auto-calculate EMI months if needed
+  if (emiRequiredValue === 'Yes' && emiMonthsValue === 0 && balanceFeeValue > 0) {
+    const program = document.getElementById('programSelected').value;
+    if (program.includes('Diploma')) {
+      emiMonthsValue = 13;
+    } else if (program.includes('PG')) {
+      emiMonthsValue = 8;
+    } else if (program.includes('Certification')) {
+      emiMonthsValue = 2;
+    }
+    if (emiMonthsValue > 0) {
+      emiPerMonthValue = Math.ceil(balanceFeeValue / emiMonthsValue);
+      document.getElementById('emiMonths').value = emiMonthsValue;
+      document.getElementById('emiPerMonth').value = emiPerMonthValue;
+    }
+  }
+  
+  console.log('=== ENROLLMENT DEBUG ===');
+  console.log('EMI Required:', emiRequiredValue);
+  console.log('EMI Months:', emiMonthsValue);
+  console.log('EMI Per Month:', emiPerMonthValue);
+  console.log('Balance Fee:', balanceFeeValue);
+  console.log('Program:', document.getElementById('programSelected').value);
+  console.log('=======================');
+  
+  const enrollmentData = {
+    registrationId: document.getElementById('registrationId').value,
+    fullName: document.getElementById('enrollFullName').value,
+    mobile: document.getElementById('enrollMobile').value,
+    email: document.getElementById('enrollEmail').value,
+    city: document.getElementById('enrollCity').value,
+    programSelected: document.getElementById('programSelected').value,
+    totalFee: totalFeeValue,
+    discountType: document.getElementById('discountType').value,
+    discountValue: discountValueNum,
+    finalFee: finalFeeValue,
+    initialPaid: initialPaidValue,
+    balanceFee: balanceFeeValue,
+    emiRequired: emiRequiredValue,
+    emiMonths: emiMonthsValue,
+    emiPerMonth: emiPerMonthValue,
+    fullFeeStatus: document.getElementById('fullFeeStatus').value,
+    batchMonth: document.getElementById('batchMonth').value,
+    batchYear: document.getElementById('batchYear').value,
+    paymentMode: document.getElementById('paymentMode').value,
+    transactionId: document.getElementById('transactionId').value,
+    counselorNotes: document.getElementById('counselorNotes').value
+  };
+  
+  submitEnrollmentData(enrollmentData);
+}
+
+function submitEnrollmentData(enrollmentData) {
+  const submitBtn = document.querySelector('#enrollmentForm button[type="submit"]');
+  const originalText = submitBtn.textContent;
+  
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Submitting...';
+  
+  const fileInput = document.getElementById('paymentScreenshot');
+  if (fileInput && fileInput.files.length > 0) {
+    const file = fileInput.files[0];
+    const reader = new FileReader();
+    
+    reader.onload = function(e) {
+      enrollmentData.paymentScreenshot = {
+        name: file.name,
+        mimeType: file.type,
+        data: e.target.result.split(',')[1]
+      };
+      sendToServer(enrollmentData, submitBtn, originalText);
+    };
+    reader.readAsDataURL(file);
+  } else {
+    sendToServer(enrollmentData, submitBtn, originalText);
+  }
+}
+
+function sendToServer(enrollmentData, submitBtn, originalText) {
+  google.script.run
+    .withSuccessHandler(function(response) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalText;
+      
+      if (response.success) {
+        const message = response.isUpdate ? 'updated' : 'submitted';
+        const newEnrollmentId = response.enrollmentId;
+        
+        console.log('Server response:', response);
+        console.log('Enrollment ID from server:', newEnrollmentId);
+        
+        // Update the enrollment ID display with the actual ID
+        const enrollmentIdDisplay = document.getElementById('enrollmentIdDisplay');
+        if (enrollmentIdDisplay) {
+          enrollmentIdDisplay.textContent = newEnrollmentId;
+        }
+        
+        showAlert(`✅ Enrollment ${message} successfully! Enrollment ID: ${newEnrollmentId}`, 'success');
+        
+        setTimeout(function() {
+          if (confirm(`Enrollment ${message}! Would you like to create another enrollment?`)) {
+            backToSearch();
+          } else {
+            loadView('home');
+          }
+        }, 1000);
+      } else {
+        showAlert(`❌ Enrollment failed: ${response.message}`, 'error');
+      }
+    })
+    .withFailureHandler(function(error) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalText;
+      console.error('Server error:', error);
+      showAlert(`❌ Error: ${error.message}`, 'error');
+    })
+    .submitEnrollment(enrollmentData);
+}
+
+function debugEnrollmentSchedule() {
+  const enrollmentId = document.getElementById('enrollmentIdDisplay').textContent;
+  if (!enrollmentId || enrollmentId === '-' || enrollmentId === 'NEW') {
+    showAlert('Please load an enrollment first', 'error');
+    return;
+  }
+  
+  showAlert('Debugging enrollment: ' + enrollmentId, 'success');
+  
+  google.script.run
+    .withSuccessHandler(function(result) {
+      console.log('Debug result:', result);
+      showAlert(`Debug: Found ${result.paymentsCount} payment records`, 'success');
+    })
+    .withFailureHandler(function(error) {
+      console.error('Debug error:', error);
+      showAlert('Debug error: ' + error, 'error');
+    })
+    .debugEnrollmentWithPayments(enrollmentId);
+}
+</script>

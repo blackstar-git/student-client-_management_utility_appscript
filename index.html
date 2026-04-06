@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ORG_NAME | Admin Portal</title>
+  
+  <?!= include('i_css'); ?>
+  <?!= include('r_css'); ?>
+  <?!= include('e_css'); ?>
+  <?!= include('p_css'); ?>
+  <?!= include('a_css'); ?>
+
+</head>
+<body>
+  <div class="dashboard" id="dashboard">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="toggle-btn" onclick="toggleSidebar()">←</div>
+      
+      <div class="logo">
+        <img src="https://raw.githubusercontent.com/ceci-dinesh/la-logo/main/LA-logo.png" 
+             alt="LA Logo" 
+             class="logo-img">
+        <div class="logo-text">LA Bootcamps</div>
+      </div>
+      
+      <ul class="nav-menu">
+        <li class="nav-item active">
+          <a class="nav-link" onclick="loadView('home')">
+            <span class="icon">🏠</span>
+            <span class="nav-text">Home</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" onclick="loadView('registration')">
+            <span class="icon">📝</span>
+            <span class="nav-text">Registration</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" onclick="loadView('enrollment')">
+            <span class="icon">🎓</span>
+            <span class="nav-text">Enrollment</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" onclick="loadView('payments')">
+            <span class="icon">💰</span>
+            <span class="nav-text">Payments</span>
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" onclick="loadView('admin')">
+            <span class="icon">⚙️</span>
+            <span class="nav-text">Admin</span>
+          </a>
+        </li>
+      </ul>
+    </div>
+    
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Alert Container -->
+      <div id="global-alert" class="alert"></div>
+      
+      <!-- Page Header -->
+      <div class="header">
+        <h1 id="page-title">Welcome to LA Bootcamps</h1>
+      </div>
+      
+      <!-- Dynamic View Container -->
+      <div id="view-container" class="view-container">
+        <!-- Content will be loaded here dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <?!= include('i_script'); ?>
+  <?!= include('r_script'); ?>
+  <?!= include('e_script'); ?>
+  <?!= include('p_script'); ?>
+  <?!= include('a_script'); ?>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<div>
+  <h2 style="color: var(--primary); margin-bottom: 20px;">Registration Analytics</h2>
+  
+  <!-- Basic Stats -->
+  <div class="stats-grid">
+    <div class="stat-card stat-total">
+      <div class="stat-value" id="total-reg">0</div>
+      <div class="stat-label">Total Registrations</div>
+    </div>
+    <div class="stat-card stat-today">
+      <div class="stat-value" id="today-reg">0</div>
+      <div class="stat-label">Today's Registrations</div>
+    </div>
+    <div class="stat-card stat-month">
+      <div class="stat-value" id="month-reg">0</div>
+      <div class="stat-label">This Month</div>
+    </div>
+  </div>
+  
+  <!-- Detailed Breakdowns -->
+  <div class="breakdown-grid">
+    <div class="breakdown-card">
+      <h3>By City</h3>
+      <div id="by-city"></div>
+    </div>
+    <div class="breakdown-card">
+      <h3>By Program</h3>
+      <div id="by-program"></div>
+    </div>
+    <div class="breakdown-card">
+      <h3>By Status</h3>
+      <div id="by-status"></div>
+    </div>
+  </div>
+  
+  <!-- Admin Buttons -->
+  <div class="admin-buttons">
+    <button class="admin-button" onclick="testConnection()">Test Connection</button>
+    <button class="admin-button secondary" onclick="initializeSheet()">Initialize Sheet</button>
+    <button class="admin-button" onclick="window.location.href='?v=home'">Back to Home</button>
+
+  <!-- Refresh Button -->
+    <button class="refresh-btn" onclick="refreshAdminStats()" title="Refresh Statistics">↻</button>
+  </div>
+</div>

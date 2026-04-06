@@ -1,0 +1,189 @@
+<script>
+// ===== GLOBAL STATE =====
+let currentView = 'home';
+let currentSearchPage = 1;
+let totalSearchPages = 1;
+let currentSearchQuery = '';
+
+// Page titles
+const pageTitles = {
+  'home': 'Welcome to ORG_NAME',
+  'registration': 'New Registration',
+  'enrollment': 'Enrollment Management',
+  'payments': 'Payment Management',
+  'admin': 'Admin Dashboard'
+};
+
+// View templates
+const viewTemplates = {
+  home: `
+    <div style="text-align: center; padding: 40px 20px;">
+      <div style="font-size: 64px; margin-bottom: 20px;">🎓</div>
+      <h2 style="color: var(--primary); margin-bottom: 15px;">LA Bootcamps Admin Portal</h2>
+      <p style="color: var(--muted); margin-bottom: 30px; max-width: 600px; margin-left: auto; margin-right: auto;">
+        Manage student registrations, track enrollments, and monitor analytics all in one place.
+        Start by creating a new registration or proceed with enrollment for existing students.
+      </p>
+      
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; max-width: 800px; margin: 40px auto 0;">
+        <div class="action-card" onclick="loadView('registration')">
+          <div style="font-size: 40px; margin-bottom: 15px;">📝</div>
+          <h3>New Registration</h3>
+          <p>Register a new student for cybersecurity programs</p>
+        </div>
+        
+        <div class="action-card" onclick="loadView('enrollment')">
+          <div style="font-size: 40px; margin-bottom: 15px;">🎓</div>
+          <h3>Enrollment</h3>
+          <p>Process enrollment for registered students</p>
+        </div>
+        
+        <div class="action-card" onclick="loadView('admin')">
+          <div style="font-size: 40px; margin-bottom: 15px;">📊</div>
+          <h3>Analytics</h3>
+          <p>View registration statistics and reports</p>
+        </div>
+      </div>
+    </div>
+  `
+};
+
+// ===== GLOBAL UTILITIES =====
+function showAlert(message, type) {
+  const alert = document.getElementById('global-alert');
+  alert.textContent = message;
+  alert.className = `alert ${type}`;
+  setTimeout(() => {
+    alert.className = 'alert';
+  }, 4000);
+}
+
+function toggleSidebar() {
+  const dashboard = document.getElementById('dashboard');
+  const toggleBtn = document.querySelector('.toggle-btn');
+  
+  dashboard.classList.toggle('collapsed');
+  
+  if (dashboard.classList.contains('collapsed')) {
+    toggleBtn.textContent = '→';
+  } else {
+    toggleBtn.textContent = '←';
+  }
+}
+
+function loadInitialHome() {
+  console.log('Loading initial home content...');
+  const container = document.getElementById('view-container');
+  container.innerHTML = viewTemplates.home;
+  document.getElementById('page-title').textContent = pageTitles.home;
+  
+  document.querySelectorAll('.nav-item').forEach(item => {
+    item.classList.remove('active');
+  });
+  document.querySelector('.nav-link').parentElement.classList.add('active');
+}
+
+// ===== NAVIGATION =====
+function loadView(viewName) {
+  console.log('Loading view:', viewName);
+  
+  currentView = viewName;
+  
+  // Update active nav
+  document.querySelectorAll('.nav-item').forEach(item => {
+    item.classList.remove('active');
+  });
+  
+  const navItems = document.querySelectorAll('.nav-link');
+  const viewOrder = ['home', 'registration', 'enrollment', 'admin'];
+  const index = viewOrder.indexOf(viewName);
+  if (index !== -1) {
+    navItems[index].parentElement.classList.add('active');
+  }
+  
+  // Update page title
+  document.getElementById('page-title').textContent = pageTitles[viewName] || viewName;
+  
+  const container = document.getElementById('view-container');
+  
+  // Handle different view types
+  if (viewName === 'registration') {
+    container.innerHTML = '<div class="spinner"></div>';
+    
+    google.script.run
+      .withSuccessHandler(function(content) {
+        container.innerHTML = content;
+        initializeRegistrationForm();
+      })
+      .withFailureHandler(function(error) {
+        container.innerHTML = `<div class="alert error">Error loading registration form: ${error}</div>`;
+      })
+      .getRegistrationForm();
+      
+  } else if (viewName === 'enrollment') {
+    container.innerHTML = '<div class="spinner"></div>';
+    
+    google.script.run
+      .withSuccessHandler(function(content) {
+        container.innerHTML = content;
+        currentSearchPage = 1;
+        currentSearchQuery = '';
+        setTimeout(initializeEnrollment, 100);
+      })
+      .withFailureHandler(function(error) {
+        container.innerHTML = `<div class="alert error">Error loading enrollment form: ${error}</div>`;
+      })
+      .getEnrollmentForm();
+
+  } else if (viewName === 'payments') {
+    container.innerHTML = '<div class="spinner"></div>';
+  
+    google.script.run
+      .withSuccessHandler(function(content) {
+        container.innerHTML = content;
+        setTimeout(initializePayments, 100);
+      })
+      .withFailureHandler(function(error) {
+        container.innerHTML = `<div class="alert error">Error loading payments page: ${error}</div>`;
+      })
+      .getPaymentsView();
+    
+  } else if (viewName === 'admin') {
+    container.innerHTML = '<div class="spinner"></div>';
+    
+    google.script.run
+      .withSuccessHandler(function(content) {
+        container.innerHTML = content;
+        loadAdminStats();
+      })
+      .withFailureHandler(function(error) {
+        container.innerHTML = `<div class="alert error">Error loading admin view: ${error}</div>`;
+      })
+      .getAdminView();
+      
+  } else if (viewTemplates[viewName]) {
+    container.innerHTML = viewTemplates[viewName];
+  } else {
+    console.log('View not found, defaulting to home');
+    container.innerHTML = viewTemplates.home;
+  }
+}
+
+// ===== INITIALIZATION =====
+document.addEventListener('DOMContentLoaded', function() {
+  console.log('DOM loaded, initializing app...');
+  
+  if (typeof google === 'undefined' || typeof google.script === 'undefined') {
+    console.error('Google Apps Script not loaded!');
+    showAlert('Error: Google Apps Script not loaded. Please refresh the page.', 'error');
+    return;
+  }
+  
+  loadInitialHome();
+  
+  if (window.innerWidth <= 768) {
+    toggleSidebar();
+  }
+  console.log('SPA application loaded successfully');
+});
+</script>

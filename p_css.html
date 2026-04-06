@@ -1,0 +1,83 @@
+<style>
+/* ===== PAYMENT MANAGEMENT STYLES ===== */
+.payments-container {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.payments-container table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.payments-container th {
+  background: var(--primary);
+  color: white;
+  padding: 12px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.payments-container td {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.payments-container tr:hover {
+  background: #fff0f0;
+}
+
+.payments-container .form-buttons {
+  display: flex;
+  gap: 15px;
+  margin-top: 20px;
+}
+
+.payments-container .form-button {
+  flex: 1;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.payments-container .form-button.primary {
+  background: var(--primary);
+  color: white;
+}
+
+.payments-container .form-button.primary:hover {
+  background: var(--primary-dark);
+}
+
+.payments-container .form-button.secondary {
+  background: var(--border);
+  color: var(--text);
+}
+
+.payments-container .form-button.secondary:hover {
+  background: #d1d5db;
+}
+
+@media (max-width: 768px) {
+  .payments-container .form-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .payments-container .form-buttons {
+    flex-direction: column;
+  }
+  
+  .payments-container table {
+    font-size: 12px;
+  }
+  
+  .payments-container th,
+  .payments-container td {
+    padding: 8px;
+  }
+}
+</style>
